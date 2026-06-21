@@ -970,8 +970,8 @@ export default function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {newStudentDetailData.length > 0 ? (
-                      newStudentDetailData.map((record) => (
+                    {filteredEnrollmentDetailData.length > 0 ? (
+                      filteredEnrollmentDetailData.map((record) => (
                         <tr key={record.id} className="hover:bg-gray-50 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                             {record.studentName}
