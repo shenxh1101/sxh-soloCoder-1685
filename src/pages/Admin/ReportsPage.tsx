@@ -390,14 +390,26 @@ export default function ReportsPage() {
       }
     });
 
-    return enrollments
+    const monthEnrollments = enrollments
       .filter((e) => isDateInRange(e.enrollDate, monthStart, monthEnd))
+      .sort((a, b) => new Date(a.enrollDate).getTime() - new Date(b.enrollDate).getTime());
+
+    const studentFirstInMonth = new Map<string, string>();
+    monthEnrollments.forEach((e) => {
+      if (!studentFirstInMonth.has(e.studentId)) {
+        studentFirstInMonth.set(e.studentId, e.id);
+      }
+    });
+
+    return monthEnrollments
       .map((e: Enrollment) => {
         const student = getStudentById(e.studentId);
         const classData = getClassById(e.classId);
         const course = classData ? getCourseById(classData.courseId) : undefined;
         const firstDate = studentFirstEnrollDate.get(e.studentId);
-        const isNew = firstDate && isDateInRange(firstDate, monthStart, monthEnd);
+        const isFirstTimeInHistory = firstDate && isDateInRange(firstDate, monthStart, monthEnd);
+        const isFirstInMonth = studentFirstInMonth.get(e.studentId) === e.id;
+        const isRenewal = !(isFirstTimeInHistory && isFirstInMonth);
 
         return {
           id: e.id,
@@ -405,7 +417,7 @@ export default function ReportsPage() {
           courseName: course?.name || '未知课程',
           className: classData?.name || '未知班级',
           enrollDate: e.enrollDate,
-          isRenewal: !isNew,
+          isRenewal,
         };
       })
       .sort((a, b) => new Date(b.enrollDate).getTime() - new Date(a.enrollDate).getTime());

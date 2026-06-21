@@ -302,9 +302,7 @@ export default function AttendanceRecords() {
     const remainingHours = myEnrollments.reduce((sum, e) => sum + e.remainingHours, 0);
     const present = myAttendances.filter((a) => a.status === 'present').length;
     const absent = myAttendances.filter((a) => a.status === 'absent').length;
-    const leaveCount = myAttendances.filter((a) => a.status === 'leave').length;
-    const pendingLeaves = myLeaves.filter((l) => l.status === 'pending').length;
-    const approvedLeaves = myLeaves.filter((l) => l.status === 'approved').length;
+    const leaveCount = myLeaves.length;
 
     return {
       totalHours,
@@ -313,8 +311,6 @@ export default function AttendanceRecords() {
       present,
       absent,
       leaveCount,
-      pendingLeaves,
-      approvedLeaves,
     };
   }, [myEnrollments, myAttendances, myLeaves]);
 
@@ -448,7 +444,7 @@ export default function AttendanceRecords() {
               <div className="text-2xl font-bold text-gray-800">
                 <span className="text-success-600">{summaryStats.present}</span>
                 <span className="text-gray-400 mx-1">/</span>
-                <span className="text-amber-600">{summaryStats.leaveCount + summaryStats.approvedLeaves}</span>
+                <span className="text-amber-600">{summaryStats.leaveCount}</span>
               </div>
             </div>
           </div>
