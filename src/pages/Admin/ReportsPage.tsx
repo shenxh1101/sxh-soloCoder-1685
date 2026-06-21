@@ -60,6 +60,14 @@ interface TeacherHourItem {
 interface TeacherHourDetail {
   teacherName: string;
   className: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+}
+
+interface TeacherClassHourDetail {
+  teacherName: string;
+  className: string;
   totalHours: number;
 }
 
@@ -94,6 +102,23 @@ interface AttendanceExport {
   课程名称: string;
   班级名称: string;
   出勤状态: string;
+}
+
+interface TeacherHourExport {
+  月份: string;
+  日期: string;
+  教师姓名: string;
+  班级名称: string;
+  上课时间: string;
+}
+
+interface EnrollmentExport {
+  月份: string;
+  学员姓名: string;
+  课程名称: string;
+  班级名称: string;
+  报名日期: string;
+  报名类型: string;
 }
 
 const tabConfig = [
@@ -205,19 +230,19 @@ export default function ReportsPage() {
     const monthEnd = new Date(year, month, 0).toISOString().split('T')[0];
 
     const monthAttendances = attendances.filter((a) =>
-      isDateInRange(a.date, monthStart, monthEnd) && a.status === 'present'
+      isDateInRange(a.date, monthStart, monthEnd)
     );
 
-    const classDateSet = new Set<string>();
+    const sessionSet = new Set<string>();
     monthAttendances.forEach((a) => {
-      const key = `${a.classId}-${a.date}`;
-      classDateSet.add(key);
+      const key = `${a.classId}-${a.date}-${a.startTime}-${a.endTime}`;
+      sessionSet.add(key);
     });
 
     const teacherHours = new Map<string, { hours: number; classNames: Set<string> }>();
 
-    classDateSet.forEach((key) => {
-      const [classId] = key.split('-');
+    sessionSet.forEach((key) => {
+      const [classId, _date, _startTime, _endTime] = key.split('-');
       const classData = getClassById(classId);
       if (!classData) return;
 
@@ -240,23 +265,23 @@ export default function ReportsPage() {
       .sort((a, b) => b.hours - a.hours);
   }, [attendances, classes, users, teacherMonth]);
 
-  const teacherHourDetailData = useMemo((): TeacherHourDetail[] => {
+  const teacherHourSummaryData = useMemo((): TeacherClassHourDetail[] => {
     const [year, month] = teacherMonth.split('-').map(Number);
     const monthStart = new Date(year, month - 1, 1).toISOString().split('T')[0];
     const monthEnd = new Date(year, month, 0).toISOString().split('T')[0];
 
     const monthAttendances = attendances.filter((a) =>
-      isDateInRange(a.date, monthStart, monthEnd) && a.status === 'present'
+      isDateInRange(a.date, monthStart, monthEnd)
     );
 
-    const classDateSet = new Set<string>();
+    const sessionSet = new Set<string>();
     monthAttendances.forEach((a) => {
-      const key = `${a.classId}-${a.date}`;
-      classDateSet.add(key);
+      const key = `${a.classId}-${a.date}-${a.startTime}-${a.endTime}`;
+      sessionSet.add(key);
     });
 
     const classHours = new Map<string, number>();
-    classDateSet.forEach((key) => {
+    sessionSet.forEach((key) => {
       const [classId] = key.split('-');
       const existing = classHours.get(classId) || 0;
       classHours.set(classId, existing + 1);
@@ -274,6 +299,36 @@ export default function ReportsPage() {
         };
       })
       .sort((a, b) => b.totalHours - a.totalHours);
+  }, [attendances, classes, users, teacherMonth]);
+
+  const teacherHourDetailData = useMemo((): TeacherHourDetail[] => {
+    const [year, month] = teacherMonth.split('-').map(Number);
+    const monthStart = new Date(year, month - 1, 1).toISOString().split('T')[0];
+    const monthEnd = new Date(year, month, 0).toISOString().split('T')[0];
+
+    const monthAttendances = attendances.filter((a) =>
+      isDateInRange(a.date, monthStart, monthEnd)
+    );
+
+    const sessionMap = new Map<string, TeacherHourDetail>();
+    monthAttendances.forEach((a) => {
+      const key = `${a.classId}-${a.date}-${a.startTime}-${a.endTime}`;
+      if (!sessionMap.has(key)) {
+        const classData = getClassById(a.classId);
+        const teacher = classData ? getTeacherById(classData.teacherId) : undefined;
+        sessionMap.set(key, {
+          teacherName: teacher?.name || '未知教师',
+          className: classData?.name || '未知班级',
+          date: a.date,
+          startTime: a.startTime,
+          endTime: a.endTime,
+        });
+      }
+    });
+
+    return Array.from(sessionMap.values()).sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
   }, [attendances, classes, users, teacherMonth]);
 
   const enrollmentTrendData = useMemo((): EnrollmentTrendItem[] => {
@@ -410,6 +465,31 @@ export default function ReportsPage() {
     exportToCSV(exportData, '出勤报表');
   };
 
+  const handleExportTeacherHours = () => {
+    const exportData: TeacherHourExport[] = teacherHourDetailData.map((record) => ({
+      月份: teacherMonth,
+      日期: formatDate(record.date),
+      教师姓名: record.teacherName,
+      班级名称: record.className,
+      上课时间: `${record.startTime}-${record.endTime}`,
+    }));
+
+    exportToCSV(exportData, `教师课时明细_${teacherMonth}`);
+  };
+
+  const handleExportEnrollments = () => {
+    const exportData: EnrollmentExport[] = filteredEnrollmentDetailData.map((record) => ({
+      月份: selectedMonth,
+      学员姓名: record.studentName,
+      课程名称: record.courseName,
+      班级名称: record.className,
+      报名日期: formatDate(record.enrollDate),
+      报名类型: record.isRenewal ? '续费' : '新报',
+    }));
+
+    exportToCSV(exportData, `招生统计明细_${selectedMonth}`);
+  };
+
   const getStatusBadge = (status: 'present' | 'absent' | 'leave') => {
     switch (status) {
       case 'present':
@@ -433,21 +513,43 @@ export default function ReportsPage() {
             <h1 className="text-3xl font-bold text-gray-800 mb-2">统计报表</h1>
             <p className="text-gray-500">查看各类统计数据和导出报表</p>
           </div>
-          <div className="flex gap-3">
-            <button
-              onClick={handleExportStudentHours}
-              className="flex items-center gap-2 px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>导出学员课时明细</span>
-            </button>
-            <button
-              onClick={handleExportAttendance}
-              className="flex items-center gap-2 px-4 py-2 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>导出出勤报表</span>
-            </button>
+          <div className="flex gap-3 flex-wrap">
+            {activeTab === 'attendance' && (
+              <>
+                <button
+                  onClick={handleExportStudentHours}
+                  className="flex items-center gap-2 px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>导出学员课时明细</span>
+                </button>
+                <button
+                  onClick={handleExportAttendance}
+                  className="flex items-center gap-2 px-4 py-2 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>导出出勤报表</span>
+                </button>
+              </>
+            )}
+            {activeTab === 'teacher' && (
+              <button
+                onClick={handleExportTeacherHours}
+                className="flex items-center gap-2 px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>导出教师课时明细（{teacherMonth}）</span>
+              </button>
+            )}
+            {activeTab === 'enrollment' && (
+              <button
+                onClick={handleExportEnrollments}
+                className="flex items-center gap-2 px-4 py-2 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>导出招生统计明细（{selectedMonth}）</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -735,7 +837,7 @@ export default function ReportsPage() {
               <div className="p-6 border-b border-gray-100">
                 <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
                   <Users className="w-5 h-5 text-primary-500" />
-                  教师课时明细
+                  教师课时汇总（按班级）
                 </h2>
               </div>
               <div className="overflow-x-auto">
@@ -754,8 +856,8 @@ export default function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {teacherHourDetailData.length > 0 ? (
-                      teacherHourDetailData.map((record, index) => (
+                    {teacherHourSummaryData.length > 0 ? (
+                      teacherHourSummaryData.map((record, index) => (
                         <tr key={index} className="hover:bg-gray-50 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                             {record.teacherName}
@@ -781,6 +883,61 @@ export default function ReportsPage() {
                 </table>
               </div>
             </div>
+
+            <div className="card overflow-hidden">
+              <div className="p-6 border-b border-gray-100">
+                <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-accent-500" />
+                  授课明细（每一次上课）
+                </h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        日期
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        教师姓名
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        授课班级
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        上课时间
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {teacherHourDetailData.length > 0 ? (
+                      teacherHourDetailData.map((record, index) => (
+                        <tr key={index} className="hover:bg-gray-50 transition-colors">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                            {formatDate(record.date)}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                            {record.teacherName}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                            {record.className}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                            {record.startTime} - {record.endTime}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className="px-6 py-12 text-center text-gray-500">
+                          暂无授课记录
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
 
@@ -798,15 +955,17 @@ export default function ReportsPage() {
                   onChange={(e) => setSelectedMonth(e.target.value)}
                   className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
                 />
-                <div className="ml-auto flex items-center gap-4 text-sm">
+                <div className="ml-auto flex flex-wrap items-center gap-4 text-sm">
                   <span className="text-gray-500">
                     共 <span className="font-semibold text-gray-700">{newStudentDetailData.length}</span> 条报名记录
                   </span>
                   <span className="text-green-600">
-                    新报 <span className="font-semibold">{newStudentCount}</span> 人
+                    新报：<span className="font-semibold">{newStudentCount}</span> 人
+                    （{newStudentDetailData.filter(r => !r.isRenewal).length} 条）
                   </span>
                   <span className="text-accent-600">
-                    续费 <span className="font-semibold">{renewalStudentCount}</span> 人
+                    续费：<span className="font-semibold">{renewalStudentCount}</span> 人
+                    （{newStudentDetailData.filter(r => r.isRenewal).length} 条）
                   </span>
                 </div>
               </div>
