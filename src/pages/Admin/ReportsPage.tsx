@@ -104,6 +104,7 @@ const tabConfig = [
 
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState<TabType>('attendance');
+  const [enrollmentDetailTab, setEnrollmentDetailTab] = useState<'all' | 'new' | 'renewal'>('all');
 
   const students = useDataStore((state) => state.students);
   const enrollments = useDataStore((state) => state.enrollments);
@@ -207,10 +208,17 @@ export default function ReportsPage() {
       isDateInRange(a.date, monthStart, monthEnd) && a.status === 'present'
     );
 
+    const classDateSet = new Set<string>();
+    monthAttendances.forEach((a) => {
+      const key = `${a.classId}-${a.date}`;
+      classDateSet.add(key);
+    });
+
     const teacherHours = new Map<string, { hours: number; classNames: Set<string> }>();
 
-    monthAttendances.forEach((a) => {
-      const classData = getClassById(a.classId);
+    classDateSet.forEach((key) => {
+      const [classId] = key.split('-');
+      const classData = getClassById(classId);
       if (!classData) return;
 
       const teacherId = classData.teacherId;
@@ -241,10 +249,17 @@ export default function ReportsPage() {
       isDateInRange(a.date, monthStart, monthEnd) && a.status === 'present'
     );
 
-    const classHours = new Map<string, number>();
+    const classDateSet = new Set<string>();
     monthAttendances.forEach((a) => {
-      const existing = classHours.get(a.classId) || 0;
-      classHours.set(a.classId, existing + 1);
+      const key = `${a.classId}-${a.date}`;
+      classDateSet.add(key);
+    });
+
+    const classHours = new Map<string, number>();
+    classDateSet.forEach((key) => {
+      const [classId] = key.split('-');
+      const existing = classHours.get(classId) || 0;
+      classHours.set(classId, existing + 1);
     });
 
     return Array.from(classHours.entries())
@@ -265,6 +280,14 @@ export default function ReportsPage() {
     const result: EnrollmentTrendItem[] = [];
     const today = new Date();
 
+    const studentFirstEnrollDate = new Map<string, string>();
+    enrollments.forEach((e) => {
+      const existing = studentFirstEnrollDate.get(e.studentId);
+      if (!existing || e.enrollDate < existing) {
+        studentFirstEnrollDate.set(e.studentId, e.enrollDate);
+      }
+    });
+
     for (let i = 5; i >= 0; i--) {
       const date = new Date(today.getFullYear(), today.getMonth() - i, 1);
       const monthStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -277,29 +300,22 @@ export default function ReportsPage() {
         isDateInRange(e.enrollDate, monthStart, monthEnd)
       );
 
-      const studentEnrollCount = new Map<string, number>();
-      enrollments.forEach((e) => {
-        if (e.enrollDate <= monthEnd) {
-          studentEnrollCount.set(e.studentId, (studentEnrollCount.get(e.studentId) || 0) + 1);
-        }
-      });
-
-      let newCount = 0;
-      let renewalCount = 0;
+      const newStudents = new Set<string>();
+      const renewalStudents = new Set<string>();
 
       monthEnrollments.forEach((e) => {
-        const count = studentEnrollCount.get(e.studentId) || 0;
-        if (count > 1) {
-          renewalCount++;
+        const firstDate = studentFirstEnrollDate.get(e.studentId);
+        if (firstDate && isDateInRange(firstDate, monthStart, monthEnd)) {
+          newStudents.add(e.studentId);
         } else {
-          newCount++;
+          renewalStudents.add(e.studentId);
         }
       });
 
       result.push({
         month: label,
-        newCount,
-        renewalCount,
+        newCount: newStudents.size,
+        renewalCount: renewalStudents.size,
       });
     }
 
@@ -311,9 +327,12 @@ export default function ReportsPage() {
     const monthStart = new Date(year, month - 1, 1).toISOString().split('T')[0];
     const monthEnd = new Date(year, month, 0).toISOString().split('T')[0];
 
-    const studentEnrollCount = new Map<string, number>();
+    const studentFirstEnrollDate = new Map<string, string>();
     enrollments.forEach((e) => {
-      studentEnrollCount.set(e.studentId, (studentEnrollCount.get(e.studentId) || 0) + 1);
+      const existing = studentFirstEnrollDate.get(e.studentId);
+      if (!existing || e.enrollDate < existing) {
+        studentFirstEnrollDate.set(e.studentId, e.enrollDate);
+      }
     });
 
     return enrollments
@@ -322,7 +341,8 @@ export default function ReportsPage() {
         const student = getStudentById(e.studentId);
         const classData = getClassById(e.classId);
         const course = classData ? getCourseById(classData.courseId) : undefined;
-        const count = studentEnrollCount.get(e.studentId) || 0;
+        const firstDate = studentFirstEnrollDate.get(e.studentId);
+        const isNew = firstDate && isDateInRange(firstDate, monthStart, monthEnd);
 
         return {
           id: e.id,
@@ -330,11 +350,27 @@ export default function ReportsPage() {
           courseName: course?.name || '未知课程',
           className: classData?.name || '未知班级',
           enrollDate: e.enrollDate,
-          isRenewal: count > 1,
+          isRenewal: !isNew,
         };
       })
       .sort((a, b) => new Date(b.enrollDate).getTime() - new Date(a.enrollDate).getTime());
   }, [enrollments, students, classes, courses, selectedMonth]);
+
+  const filteredEnrollmentDetailData = useMemo(() => {
+    if (enrollmentDetailTab === 'all') return newStudentDetailData;
+    if (enrollmentDetailTab === 'new') return newStudentDetailData.filter(r => !r.isRenewal);
+    return newStudentDetailData.filter(r => r.isRenewal);
+  }, [newStudentDetailData, enrollmentDetailTab]);
+
+  const newStudentCount = useMemo(() => {
+    const set = new Set(newStudentDetailData.filter(r => !r.isRenewal).map(r => r.studentName));
+    return set.size;
+  }, [newStudentDetailData]);
+
+  const renewalStudentCount = useMemo(() => {
+    const set = new Set(newStudentDetailData.filter(r => r.isRenewal).map(r => r.studentName));
+    return set.size;
+  }, [newStudentDetailData]);
 
   const handleExportStudentHours = () => {
     const exportData: StudentHoursExport[] = enrollments.map((e) => {
@@ -762,8 +798,16 @@ export default function ReportsPage() {
                   onChange={(e) => setSelectedMonth(e.target.value)}
                   className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
                 />
-                <div className="ml-auto text-sm text-gray-500">
-                  共 {newStudentDetailData.length} 条报名记录
+                <div className="ml-auto flex items-center gap-4 text-sm">
+                  <span className="text-gray-500">
+                    共 <span className="font-semibold text-gray-700">{newStudentDetailData.length}</span> 条报名记录
+                  </span>
+                  <span className="text-green-600">
+                    新报 <span className="font-semibold">{newStudentCount}</span> 人
+                  </span>
+                  <span className="text-accent-600">
+                    续费 <span className="font-semibold">{renewalStudentCount}</span> 人
+                  </span>
                 </div>
               </div>
             </div>
@@ -868,10 +912,41 @@ export default function ReportsPage() {
 
             <div className="card overflow-hidden">
               <div className="p-6 border-b border-gray-100">
-                <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-primary-500" />
-                  新报学员明细
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-primary-500" />
+                    报名明细
+                  </h2>
+                  <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+                    {[
+                      { key: 'all' as const, label: '全部' },
+                      { key: 'new' as const, label: '新报' },
+                      { key: 'renewal' as const, label: '续费' },
+                    ].map((tab) => (
+                      <button
+                        key={tab.key}
+                        onClick={() => setEnrollmentDetailTab(tab.key)}
+                        className={cn(
+                          'px-4 py-1.5 text-sm font-medium rounded-md transition-all',
+                          enrollmentDetailTab === tab.key
+                            ? 'bg-white text-primary-600 shadow-sm'
+                            : 'text-gray-600 hover:text-gray-800'
+                        )}
+                      >
+                        {tab.label}
+                        {tab.key === 'new' && (
+                          <span className="ml-1 text-xs">({newStudentCount})</span>
+                        )}
+                        {tab.key === 'renewal' && (
+                          <span className="ml-1 text-xs">({renewalStudentCount})</span>
+                        )}
+                        {tab.key === 'all' && (
+                          <span className="ml-1 text-xs">({newStudentDetailData.length})</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">

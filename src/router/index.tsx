@@ -3,8 +3,8 @@ import { useAuthStore } from '@/store/authStore';
 import { Layout } from '@/components/Layout';
 import Login from '@/pages/Login';
 import { AdminDashboard, ReportsPage, CourseManagement, ClassDetail, StudentManagement, StudentDetail } from '@/pages/Admin';
-import { TeacherDashboard, AttendancePanel } from '@/pages/Teacher';
-import { ParentDashboard, LeaveApplication } from '@/pages/Parent';
+import { TeacherDashboard, AttendancePanel, AttendanceManagement } from '@/pages/Teacher';
+import { ParentDashboard, LeaveApplication, AttendanceRecords } from '@/pages/Parent';
 import type { User } from '@/mock/types';
 
 interface ProtectedRouteProps {
@@ -66,6 +66,7 @@ export default function AppRouter() {
                 <Routes>
                   <Route index element={<Navigate to="/teacher/dashboard" replace />} />
                   <Route path="dashboard" element={<TeacherDashboard />} />
+                  <Route path="attendance" element={<AttendanceManagement />} />
                   <Route path="attendance/:classId" element={<AttendancePanel />} />
                 </Routes>
               </Layout>
@@ -81,6 +82,7 @@ export default function AppRouter() {
                 <Routes>
                   <Route index element={<Navigate to="/parent/dashboard" replace />} />
                   <Route path="dashboard" element={<ParentDashboard />} />
+                  <Route path="attendance-records" element={<AttendanceRecords />} />
                   <Route path="leave" element={<LeaveApplication />} />
                 </Routes>
               </Layout>

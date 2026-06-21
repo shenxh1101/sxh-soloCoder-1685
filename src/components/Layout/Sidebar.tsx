@@ -25,21 +25,21 @@ interface NavItem {
 }
 
 const adminNavItems: NavItem[] = [
-  { to: '/dashboard', label: '仪表盘', icon: LayoutDashboard },
-  { to: '/students', label: '学员管理', icon: Users },
-  { to: '/courses', label: '课程管理', icon: BookOpen },
-  { to: '/reports', label: '统计报表', icon: BarChart3 },
+  { to: '/admin/dashboard', label: '仪表盘', icon: LayoutDashboard },
+  { to: '/admin/students', label: '学员管理', icon: Users },
+  { to: '/admin/courses', label: '课程管理', icon: BookOpen },
+  { to: '/admin/reports', label: '统计报表', icon: BarChart3 },
 ];
 
 const teacherNavItems: NavItem[] = [
-  { to: '/classes', label: '我的班级', icon: GraduationCap },
-  { to: '/attendance', label: '考勤管理', icon: ClipboardList },
+  { to: '/teacher/dashboard', label: '我的班级', icon: GraduationCap },
+  { to: '/teacher/attendance', label: '考勤管理', icon: ClipboardList },
 ];
 
 const parentNavItems: NavItem[] = [
-  { to: '/hours', label: '我的课时', icon: Clock },
-  { to: '/attendance-records', label: '出勤记录', icon: Calendar },
-  { to: '/leave', label: '请假申请', icon: FileText },
+  { to: '/parent/dashboard', label: '我的课时', icon: Clock },
+  { to: '/parent/attendance-records', label: '出勤记录', icon: Calendar },
+  { to: '/parent/leave', label: '请假申请', icon: FileText },
 ];
 
 const getNavItems = (role: User['role']): NavItem[] => {

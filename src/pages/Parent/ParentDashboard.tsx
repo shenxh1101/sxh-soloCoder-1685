@@ -11,16 +11,19 @@ interface EnrollmentWithDetails extends Enrollment {
   courseName: string;
   className: string;
   nextClassTime: string;
+  studentName: string;
 }
 
 interface AttendanceWithDetails extends Attendance {
   courseName: string;
   className: string;
+  studentName: string;
 }
 
 interface LeaveWithDetails extends Leave {
   courseName: string;
   className: string;
+  studentName: string;
 }
 
 interface CircularProgressProps {
@@ -93,7 +96,8 @@ export default function ParentDashboard() {
   const currentUser = useAuthStore((state) => state.currentUser);
   const { students, enrollments, classes, courses, attendances, leaves } = useDataStore();
 
-  const [myStudent, setMyStudent] = useState<Student | null>(null);
+  const [myStudents, setMyStudents] = useState<Student[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('all');
   const [myEnrollments, setMyEnrollments] = useState<EnrollmentWithDetails[]>([]);
   const [myAttendances, setMyAttendances] = useState<AttendanceWithDetails[]>([]);
   const [myLeaves, setMyLeaves] = useState<LeaveWithDetails[]>([]);
@@ -106,55 +110,75 @@ export default function ParentDashboard() {
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'parent') return;
 
-    const student = students.find((s) => s.parentPhone === currentUser.phone);
-    setMyStudent(student || null);
+    const foundStudents = students.filter((s) => s.parentPhone === currentUser.phone);
+    setMyStudents(foundStudents);
 
-    if (student) {
-      const studentEnrollments = enrollments
-        .filter((e) => e.studentId === student.id && e.status === 'active')
-        .map((e) => {
-          const classData = classes.find((c) => c.id === e.classId);
-          const course = courses.find((c) => c.id === classData?.courseId);
-          return {
-            ...e,
-            courseName: course?.name || '',
-            className: classData?.name || '',
-            nextClassTime: classData ? getNextClassTime(classData) : '',
-          };
-        });
-      setMyEnrollments(studentEnrollments);
-
-      const studentAttendances = attendances
-        .filter((a) => a.studentId === student.id)
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-        .slice(0, 5)
-        .map((a) => {
-          const classData = classes.find((c) => c.id === a.classId);
-          const course = courses.find((c) => c.id === classData?.courseId);
-          return {
-            ...a,
-            courseName: course?.name || '',
-            className: classData?.name || '',
-          };
-        });
-      setMyAttendances(studentAttendances);
-
-      const studentLeaves = leaves
-        .filter((l) => l.studentId === student.id)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 3)
-        .map((l) => {
-          const classData = classes.find((c) => c.id === l.classId);
-          const course = courses.find((c) => c.id === classData?.courseId);
-          return {
-            ...l,
-            courseName: course?.name || '',
-            className: classData?.name || '',
-          };
-        });
-      setMyLeaves(studentLeaves);
+    if (foundStudents.length > 0 && selectedStudentId === 'all' && myStudents.length === 0) {
+      setSelectedStudentId(foundStudents[0].id);
     }
-  }, [currentUser, students, enrollments, classes, courses, attendances, leaves]);
+  }, [currentUser, students]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'parent' || myStudents.length === 0) return;
+
+    const studentIds = selectedStudentId === 'all'
+      ? myStudents.map((s) => s.id)
+      : [selectedStudentId];
+
+    const studentEnrollments = enrollments
+      .filter((e) => studentIds.includes(e.studentId) && e.status === 'active')
+      .map((e) => {
+        const classData = classes.find((c) => c.id === e.classId);
+        const course = courses.find((c) => c.id === classData?.courseId);
+        const student = students.find((s) => s.id === e.studentId);
+        return {
+          ...e,
+          courseName: course?.name || '',
+          className: classData?.name || '',
+          nextClassTime: classData ? getNextClassTime(classData) : '',
+          studentName: student?.name || '',
+        };
+      });
+    setMyEnrollments(studentEnrollments);
+
+    const studentAttendances = attendances
+      .filter((a) => studentIds.includes(a.studentId))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 5)
+      .map((a) => {
+        const classData = classes.find((c) => c.id === a.classId);
+        const course = courses.find((c) => c.id === classData?.courseId);
+        const student = students.find((s) => s.id === a.studentId);
+        return {
+          ...a,
+          courseName: course?.name || '',
+          className: classData?.name || '',
+          studentName: student?.name || '',
+        };
+      });
+    setMyAttendances(studentAttendances);
+
+    const studentLeaves = leaves
+      .filter((l) => studentIds.includes(l.studentId))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 3)
+      .map((l) => {
+        const classData = classes.find((c) => c.id === l.classId);
+        const course = courses.find((c) => c.id === classData?.courseId);
+        const student = students.find((s) => s.id === l.studentId);
+        return {
+          ...l,
+          courseName: course?.name || '',
+          className: classData?.name || '',
+          studentName: student?.name || '',
+        };
+      });
+    setMyLeaves(studentLeaves);
+  }, [currentUser, selectedStudentId, myStudents, students, enrollments, classes, courses, attendances, leaves]);
+
+  const currentStudent = selectedStudentId === 'all'
+    ? null
+    : myStudents.find((s) => s.id === selectedStudentId) || null;
 
   const totalHours = myEnrollments.reduce((sum, e) => sum + e.totalHours, 0);
   const usedHours = myEnrollments.reduce((sum, e) => sum + e.usedHours, 0);
@@ -179,13 +203,13 @@ export default function ParentDashboard() {
           )}
         >
           <div className="mb-8">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
               <div>
                 <h1 className="text-3xl font-display font-bold gradient-text mb-2">
                   家长中心
                 </h1>
                 <p className="text-gray-600">
-                  欢迎回来，{currentUser.name}！{myStudent && `您的孩子 ${myStudent.name} 的学习情况如下：`}
+                  欢迎回来，{currentUser.name}！
                 </p>
               </div>
               <button
@@ -197,6 +221,37 @@ export default function ParentDashboard() {
                 发起请假
               </button>
             </div>
+
+            {myStudents.length > 1 && (
+              <div className="flex flex-wrap gap-2 animate-slide-up" style={{ animationDelay: '0.15s' }}>
+                <button
+                  onClick={() => setSelectedStudentId('all')}
+                  className={cn(
+                    'px-4 py-2 rounded-full text-sm font-medium transition-all duration-200',
+                    selectedStudentId === 'all'
+                      ? 'bg-primary-500 text-white shadow-md shadow-primary-500/30'
+                      : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'
+                  )}
+                >
+                  全部孩子
+                </button>
+                {myStudents.map((student) => (
+                  <button
+                    key={student.id}
+                    onClick={() => setSelectedStudentId(student.id)}
+                    className={cn(
+                      'px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 flex items-center gap-2',
+                      selectedStudentId === student.id
+                        ? 'bg-primary-500 text-white shadow-md shadow-primary-500/30'
+                        : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'
+                    )}
+                  >
+                    <span className="text-lg">{student.avatar}</span>
+                    {student.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
@@ -248,7 +303,10 @@ export default function ParentDashboard() {
                         </div>
                         <div>
                           <h3 className="font-semibold text-gray-800">{enrollment.courseName}</h3>
-                          <p className="text-sm text-gray-500">{enrollment.className}</p>
+                          <p className="text-sm text-gray-500">
+                            {selectedStudentId === 'all' && enrollment.studentName && `${enrollment.studentName} · `}
+                            {enrollment.className}
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-6">
@@ -306,7 +364,10 @@ export default function ParentDashboard() {
                           </div>
                           <div>
                             <p className="font-medium text-gray-800">{attendance.courseName}</p>
-                            <p className="text-sm text-gray-500">{attendance.className}</p>
+                            <p className="text-sm text-gray-500">
+                              {selectedStudentId === 'all' && attendance.studentName && `${attendance.studentName} · `}
+                              {attendance.className}
+                            </p>
                           </div>
                         </div>
                         <div className="text-right">
@@ -345,7 +406,10 @@ export default function ParentDashboard() {
                         <div className="flex items-start justify-between mb-2">
                           <div>
                             <p className="font-medium text-gray-800">{leave.courseName}</p>
-                            <p className="text-sm text-gray-500">{leave.className}</p>
+                            <p className="text-sm text-gray-500">
+                              {selectedStudentId === 'all' && leave.studentName && `${leave.studentName} · `}
+                              {leave.className}
+                            </p>
                           </div>
                           <span className={cn('badge', statusConfig.className)}>
                             {statusConfig.label}

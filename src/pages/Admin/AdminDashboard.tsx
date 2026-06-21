@@ -96,13 +96,39 @@ export default function AdminDashboard() {
 
     const totalStudents = students.length;
 
-    const currentMonthNew = enrollments.filter((e) =>
-      isDateInRange(e.enrollDate, currentMonthStart, currentMonthEnd)
-    ).length;
+    const studentFirstEnrollDate = new Map<string, string>();
+    enrollments.forEach((e) => {
+      const existing = studentFirstEnrollDate.get(e.studentId);
+      if (!existing || e.enrollDate < existing) {
+        studentFirstEnrollDate.set(e.studentId, e.enrollDate);
+      }
+    });
 
-    const lastMonthNew = enrollments.filter((e) =>
-      isDateInRange(e.enrollDate, lastMonthStart, lastMonthEnd)
-    ).length;
+    const currentMonthNewStudents = new Set<string>();
+    const currentMonthRenewalStudents = new Set<string>();
+    enrollments
+      .filter((e) => isDateInRange(e.enrollDate, currentMonthStart, currentMonthEnd))
+      .forEach((e) => {
+        const firstDate = studentFirstEnrollDate.get(e.studentId);
+        if (firstDate && isDateInRange(firstDate, currentMonthStart, currentMonthEnd)) {
+          currentMonthNewStudents.add(e.studentId);
+        } else {
+          currentMonthRenewalStudents.add(e.studentId);
+        }
+      });
+
+    const lastMonthNewStudents = new Set<string>();
+    enrollments
+      .filter((e) => isDateInRange(e.enrollDate, lastMonthStart, lastMonthEnd))
+      .forEach((e) => {
+        const firstDate = studentFirstEnrollDate.get(e.studentId);
+        if (firstDate && isDateInRange(firstDate, lastMonthStart, lastMonthEnd)) {
+          lastMonthNewStudents.add(e.studentId);
+        }
+      });
+
+    const currentMonthNew = currentMonthNewStudents.size;
+    const lastMonthNew = lastMonthNewStudents.size;
 
     const momChange =
       lastMonthNew > 0
@@ -111,16 +137,7 @@ export default function AdminDashboard() {
         ? 100
         : 0;
 
-    const studentEnrollmentCount = new Map<string, number>();
-    enrollments.forEach((e) => {
-      studentEnrollmentCount.set(
-        e.studentId,
-        (studentEnrollmentCount.get(e.studentId) || 0) + 1
-      );
-    });
-    const renewalCount = Array.from(studentEnrollmentCount.values()).filter(
-      (count) => count > 1
-    ).length;
+    const renewalCount = currentMonthRenewalStudents.size;
 
     const present = attendances.filter((a) => a.status === 'present').length;
     const absent = attendances.filter((a) => a.status === 'absent').length;

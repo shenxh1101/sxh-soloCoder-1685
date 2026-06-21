@@ -19,6 +19,7 @@ interface EnrollmentOption {
 interface LeaveWithDetails extends Leave {
   courseName: string;
   className: string;
+  studentName: string;
 }
 
 const leaveStatusConfig = {
@@ -32,6 +33,8 @@ export default function LeaveApplication() {
   const currentUser = useAuthStore((state) => state.currentUser);
   const { students, enrollments, classes, courses, leaves, addLeave } = useDataStore();
 
+  const [myStudents, setMyStudents] = useState<Student[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [myLeaves, setMyLeaves] = useState<LeaveWithDetails[]>([]);
   const [enrollmentOptions, setEnrollmentOptions] = useState<EnrollmentOption[]>([]);
   const [selectedEnrollment, setSelectedEnrollment] = useState<string>('');
@@ -48,40 +51,51 @@ export default function LeaveApplication() {
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'parent') return;
 
-    const student = students.find((s) => s.parentPhone === currentUser.phone);
+    const foundStudents = students.filter((s) => s.parentPhone === currentUser.phone);
+    setMyStudents(foundStudents);
 
-    if (student) {
-      const options: EnrollmentOption[] = enrollments
-        .filter((e) => e.studentId === student.id && e.status === 'active')
-        .map((e) => {
-          const classData = classes.find((c) => c.id === e.classId);
-          const course = courses.find((c) => c.id === classData?.courseId);
-          return {
-            value: e.id,
-            label: `${course?.name || ''} - ${classData?.name || ''}`,
-            courseName: course?.name || '',
-            className: classData?.name || '',
-            classId: e.classId,
-            studentId: e.studentId,
-          };
-        });
-      setEnrollmentOptions(options);
-
-      const studentLeaves = leaves
-        .filter((l) => l.studentId === student.id)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .map((l) => {
-          const classData = classes.find((c) => c.id === l.classId);
-          const course = courses.find((c) => c.id === classData?.courseId);
-          return {
-            ...l,
-            courseName: course?.name || '',
-            className: classData?.name || '',
-          };
-        });
-      setMyLeaves(studentLeaves);
+    if (foundStudents.length > 0 && !selectedStudentId) {
+      setSelectedStudentId(foundStudents[0].id);
     }
-  }, [currentUser, students, enrollments, classes, courses, leaves]);
+  }, [currentUser, students]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'parent' || !selectedStudentId) return;
+
+    const options: EnrollmentOption[] = enrollments
+      .filter((e) => e.studentId === selectedStudentId && e.status === 'active')
+      .map((e) => {
+        const classData = classes.find((c) => c.id === e.classId);
+        const course = courses.find((c) => c.id === classData?.courseId);
+        return {
+          value: e.id,
+          label: `${course?.name || ''} - ${classData?.name || ''}`,
+          courseName: course?.name || '',
+          className: classData?.name || '',
+          classId: e.classId,
+          studentId: e.studentId,
+        };
+      });
+    setEnrollmentOptions(options);
+    setSelectedEnrollment('');
+
+    const studentIds = myStudents.map((s) => s.id);
+    const studentLeaves = leaves
+      .filter((l) => studentIds.includes(l.studentId))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map((l) => {
+        const classData = classes.find((c) => c.id === l.classId);
+        const course = courses.find((c) => c.id === classData?.courseId);
+        const student = students.find((s) => s.id === l.studentId);
+        return {
+          ...l,
+          courseName: course?.name || '',
+          className: classData?.name || '',
+          studentName: student?.name || '',
+        };
+      });
+    setMyLeaves(studentLeaves);
+  }, [currentUser, selectedStudentId, myStudents, students, enrollments, classes, courses, leaves]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,6 +187,24 @@ export default function LeaveApplication() {
             <div className="card p-6 animate-slide-up" style={{ animationDelay: '0.1s' }}>
               <h2 className="text-lg font-semibold text-gray-800 mb-6">填写请假信息</h2>
               <form onSubmit={handleSubmit} className="space-y-6">
+                {myStudents.length > 1 && (
+                  <div>
+                    <label className="label">选择孩子</label>
+                    <select
+                      value={selectedStudentId}
+                      onChange={(e) => setSelectedStudentId(e.target.value)}
+                      className="input"
+                      required
+                    >
+                      {myStudents.map((student) => (
+                        <option key={student.id} value={student.id}>
+                          {student.avatar} {student.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label className="label">选择课程</label>
                   <select
@@ -294,7 +326,10 @@ export default function LeaveApplication() {
                             </div>
                             <div>
                               <p className="font-medium text-gray-800">{leave.courseName}</p>
-                              <p className="text-sm text-gray-500">{leave.className}</p>
+                              <p className="text-sm text-gray-500">
+                                {myStudents.length > 1 && leave.studentName && `${leave.studentName} · `}
+                                {leave.className}
+                              </p>
                             </div>
                           </div>
                           <span className={cn('badge', statusConfig.className)}>
